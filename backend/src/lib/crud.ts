@@ -50,22 +50,36 @@ export function makeCollectionHandlers<TSchema extends z.ZodTypeAny>(options: {
       }
 
       const data = parsed.data as Record<string, unknown>;
-      const created = await options.getDelegate().upsert({
+      const delegate = options.getDelegate();
+      const existing = await delegate.findUnique({
         where: { id: data.id },
-        create: {
-          ...data,
-          userId: auth.userId,
-          serverUpdatedAt: now,
-        },
-        update: {
-          ...data,
-          userId: auth.userId,
-          serverUpdatedAt: now,
-        },
+        select: { userId: true },
       });
+      if (existing && existing.userId !== auth.userId) {
+        return jsonError("Conflict", 409);
+      }
+
+      const created = existing
+        ? await delegate.update({
+            where: { id: data.id, userId: auth.userId },
+            data: {
+              ...data,
+              serverUpdatedAt: now,
+            },
+          })
+        : await delegate.create({
+            data: {
+              ...data,
+              userId: auth.userId,
+              serverUpdatedAt: now,
+            },
+          });
 
       return jsonOk({ item: created }, 201);
     } catch (err) {
+      if ((err as { code?: string })?.code === "P2002") {
+        return jsonError("Conflict", 409);
+      }
       console.error("[POST collection]", err);
       return jsonError("Failed to save item", 500);
     }
@@ -115,7 +129,7 @@ export function makeItemHandlers<TUpdateSchema extends z.ZodTypeAny>(options: {
 
       const now = new Date();
       const updated = await options.getDelegate().update({
-        where: { id },
+        where: { id, userId: auth.userId },
         data: {
           ...(parsed.data as Record<string, unknown>),
           updatedAt: now,
@@ -142,7 +156,7 @@ export function makeItemHandlers<TUpdateSchema extends z.ZodTypeAny>(options: {
 
     const now = new Date();
     const deleted = await options.getDelegate().update({
-      where: { id },
+      where: { id, userId: auth.userId },
       data: {
         deletedAt: now,
         updatedAt: now,

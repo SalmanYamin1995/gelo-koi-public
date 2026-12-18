@@ -1,0 +1,15 @@
+# Secrets - never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.jks
+*.keystore
+key.properties
+google-services.json
+GoogleService-Info.plist
+
+# Editor / OS
+.idea/
+*.iml
+.DS_Store
